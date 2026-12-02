@@ -738,6 +738,7 @@ HRJSP,Delhi,HRJSP,,unmatched,0,4
 HaLP,Haryana,HALP,3192.0,any case,1,4
 IBP,Telangana,IBP,,unmatched,0,4
 INC,Himachal_Pradesh,INC,3482.0,alias,1,4
+INC,Meghalaya,INC,3482.0,alias,1,4
 INSAF,West_Bengal,INSAF,,unmatched,0,4
 Indian National Congress,Madhya_Pradesh,INC,3482.0,alias,1,4
 Indian Peoples Green Party,Rajasthan,IPGP,3906.0,name,1,4
@@ -890,7 +891,6 @@ HSS,Punjab,HSS,3279.0,ECI name,1,3
 HSVP,Delhi,HSVP,,unmatched,0,3
 IIP,Bihar,IIP,,unmatched,0,3
 ILP(AP),Karnataka,ILP(AP),3457.0,ECI name,1,3
-INC,Meghalaya,INC,3482.0,alias,1,3
 INL,West_Bengal,INL,3842.0,ECI name,1,3
 INSAF,Delhi,INSAF,,unmatched,0,3
 IPBP,Chhattisgarh,IPBP,3331.0,ECI name,1,3
@@ -1454,6 +1454,7 @@ ADMK,Andaman_&_Nicobar_Islands,ADMK,930.0,ECI name,1,1
 ADPT,Uttar_Pradesh,ADPT,15715.0,ECI name,1,1
 ADRSP,Uttar_Pradesh,ADRSP,85.0,ECI name,1,1
 AHBCD,Madhya_Pradesh,AHBCD,,unmatched,0,1
+AHL,Meghalaya,AHL,817.0,exact,1,1
 AHNP,Andhra_Pradesh,AHNP,107.0,ECI name,1,1
 AHNP,Telangana,AHNP,107.0,ECI name,1,1
 AIDMMK,Tamil_Nadu,AIDMMK,24415.0,exact,1,1
@@ -1806,6 +1807,7 @@ HMR,Odisha,HMR,,unmatched,0,1
 HMSP,Bihar,HMSP,3172.0,ECI name,1,1
 HNDPPD,Jharkhand,HNDPPD,,unmatched,0,1
 HNDSWRJD,Gujarat,HNDSWRJD,,unmatched,0,1
+HPD,Meghalaya,HSPDP,3208.0,exact,1,1
 HRJSP,Chandigarh,HRJSP,,unmatched,0,1
 HRJSP,Haryana,HRJSP,,unmatched,0,1
 HS,Gujarat,HS,,unmatched,0,1
@@ -2071,6 +2073,7 @@ PASIP,Uttar_Pradesh,PASIP,,unmatched,0,1
 PBI,Delhi,PBI,6211.0,ECI name,1,1
 PBI,Jharkhand,PBI,6211.0,ECI name,1,1
 PBI,Madhya_Pradesh,PBI,6211.0,ECI name,1,1
+PDC,Meghalaya,PDC,6259.0,exact,1,1
 PEP,Andhra_Pradesh,PEP,,unmatched,0,1
 PEP,Odisha,PEP,,unmatched,0,1
 PGSP,Telangana,PGSP,16357.0,ECI name,1,1

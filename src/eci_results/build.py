@@ -32,7 +32,7 @@ import pandas as pd
 from eci_results import byelections
 from eci_results.fetch import SOURCE, check, sha256
 from eci_results.rules import CONTEST, derive
-from eci_results.sources import READERS, tcpd_state
+from eci_results.sources import READERS, read_eci_transcribed, tcpd_state
 
 RELEASE = Path("data/release")
 MANIFEST = Path("MANIFEST.json")
@@ -46,7 +46,10 @@ ELECTION_TYPE = {
 TCPD_FILE = {"lok_sabha": "tcpd_GE", "assembly": "tcpd_AE"}
 OUTPUT = {"lok_sabha": "GE_2024.csv.gz", "assembly": "AE_2023_2026.csv.gz"}
 ADJOURNED_OUTPUT = "AE_adjourned_2016_2023.csv.gz"
-MISSING_OUTPUT = "AE_missing_before_2008.csv.gz"
+MISSING_OUTPUT = {
+    "lok_sabha": "GE_missing_before_2008.csv.gz",
+    "assembly": "AE_missing_before_2008.csv.gz",
+}
 GAPS = Path("data/tcpd_gaps.csv")
 ADJOURNED_RAW = Path("data/raw/eci_reports/adjourned")
 BY_OUTPUT = {
@@ -636,16 +639,18 @@ def same_seat(theirs, ours):
     return ratio >= SEAT_NAME_MATCH or a in b or b in a
 
 
-def missing_table(source, tcpd, theirs, parties):
+def missing_tables(source, generals, theirs, parties):
     """Seats missing from TCPD's general elections before 2008 that ECI
-    reports (source.json "pre2008"; every listed seat is in data/tcpd_gaps.csv).
+    reports (source.json "pre2008"; every listed seat is in data/tcpd_gaps.csv),
+    one table per election ("lok_sabha", "assembly").
 
     ECI's report decides the coding. A seat in the general election's own
     statistical report (the unopposed seats) is Poll_No 0 with the election's
     Assembly_No, Year and month. A seat ECI lists among by-elections (the
-    adjourned Assam 1996 and Uttar Pradesh 1996 polls) is coded as the
-    by-elections file codes one: the term's Assembly_No, Year and month of the
-    poll, and Poll_No after any by-election TCPD has for the seat in that term
+    adjourned Assam 1996 and Uttar Pradesh 1996 polls; Shillong, 1983, in ECI's
+    annual report) is coded as the by-elections file codes one: the term's
+    Assembly_No, Year and month of the poll, and Poll_No after any
+    by-election TCPD has for the seat in that term
     (the build stops if TCPD has one, since the order would then need
     checking). Seat facts come from the seat's latest TCPD row on the same
     boundaries; the build stops if the name or reservation differs.
@@ -654,7 +659,13 @@ def missing_table(source, tcpd, theirs, parties):
     for item in source.get("pre2008", []):
         state, seat = item["state"], item["seat"]
         label = f"{item['election']} {state} {item['general_year']} seat {seat}"
-        frame = READERS[item["format"]](check(item))
+        tcpd = generals[item["election"]]
+        if item["format"] == "eci_transcribed":
+            frame = read_eci_transcribed(
+                check(item), check(item["transcription"]), item["printed"]
+            )
+        else:
+            frame = READERS[item["format"]](check(item))
         frame = frame[frame["Constituency_No"].eq(seat)].copy()
         if frame.empty:
             raise SystemExit(f"{label}: not in {item['path']}")
@@ -683,8 +694,9 @@ def missing_table(source, tcpd, theirs, parties):
             "ST",
         ):
             raise SystemExit(f"{label}: type {kind}, TCPD {facts['Constituency_Type']}")
+        # TCPD's Lok Sabha file has no District_Name or Sub_Region.
         for col in SEAT_FACTS + ["Constituency_Name"]:
-            if col != "Constituency_Type":
+            if col != "Constituency_Type" and col in facts:
                 frame[col] = facts[col]
         frame["Assembly_No"] = term["Assembly_No"]
         if item["poll_no"] == 0:
@@ -702,6 +714,7 @@ def missing_table(source, tcpd, theirs, parties):
                 raise SystemExit(f"{label}: TCPD has by-elections in this term")
             frame["Year"], frame["month"], frame["Poll_No"] = held.year, held.month, 1
         frame["Election_Type"] = ELECTION_TYPE[item["election"]]
+        frame["election"] = item["election"]
         frames.append(map_parties(frame, parties))
     table = pd.concat(frames, ignore_index=True)
     # Labels are matched without regard to year; a party PPI first records
@@ -719,7 +732,9 @@ def missing_table(source, tcpd, theirs, parties):
             table[col] = None
     table = derive(table, CONTEST)
     gaps_gate(source, table, theirs)
-    return table
+    # Shillong has no electors; keep the column whole numbers in both files.
+    table["Electors"] = table["Electors"].astype("Int64")
+    return {e: t.drop(columns="election") for e, t in table.groupby("election")}
 
 
 def gaps_gate(source, table, theirs):
@@ -727,7 +742,8 @@ def gaps_gate(source, table, theirs):
     marked added is built with that Poll_No and nothing else is; every listed
     seat is missing from TCPD's general election of that year; seats marked
     "in TCPD as a by-election" have a TCPD by-election in the term; and each
-    seat's source is a file in MANIFEST.csv."""
+    of a seat's sources (several are separated by "; ") is a file in
+    MANIFEST.csv."""
     gaps = pd.read_csv(GAPS, dtype={"seat": str})
     listed = set(pd.read_csv(ADJOURNED_RAW / "MANIFEST.csv")["path"])
     tcpd = {
@@ -742,8 +758,9 @@ def gaps_gate(source, table, theirs):
         rows = rows[rows["State_Name"].eq(g.state) & rows["Poll_No"].eq(0)]
         if rows[rows["Year"].eq(g.year) & rows["Constituency_No"].isin(seats)].shape[0]:
             problems.append(f"{g.state} {g.year} {g.seat}: TCPD has it")
-        if g.source not in listed:
-            problems.append(f"{g.state} {g.year} {g.seat}: {g.source} not in MANIFEST")
+        for path in g.source.split("; "):
+            if path not in listed:
+                problems.append(f"{g.state} {g.year} {g.seat}: {path} not in MANIFEST")
         if g.outcome == "in TCPD as a by-election":
             term = rows.loc[rows["Year"].eq(g.year), "Assembly_No"].iloc[0]
             found = theirs[
@@ -755,9 +772,16 @@ def gaps_gate(source, table, theirs):
             if found.empty:
                 problems.append(f"{g.state} {g.year} {g.seat}: no TCPD by-election")
     added = gaps[gaps["outcome"].str.startswith("added")]
-    want = {(r.state, int(r.seat), int(r.poll_no)) for r in added.itertuples()}
+    want = {
+        (r.election, r.state, int(r.seat), int(r.poll_no)) for r in added.itertuples()
+    }
     built = set(
-        zip(table["State_Name"], table["Constituency_No"].astype(int), table["Poll_No"])
+        zip(
+            table["election"],
+            table["State_Name"],
+            table["Constituency_No"].astype(int),
+            table["Poll_No"],
+        )
     )
     if want != built:
         problems.append(
@@ -858,8 +882,8 @@ def main():
     outputs += [(e, BY_OUTPUT[e], by_tables[e]) for e in BY_OUTPUT]
     adjourned = adjourned_table(source, tcpd["assembly"], parties)
     outputs += [("assembly", ADJOURNED_OUTPUT, adjourned)]
-    missing = missing_table(source, tcpd["assembly"], theirs, parties)
-    outputs += [("assembly", MISSING_OUTPUT, missing)]
+    missing = missing_tables(source, tcpd, theirs, parties)
+    outputs += [(e, MISSING_OUTPUT[e], missing[e]) for e in MISSING_OUTPUT]
     for election, name, table in outputs:
         named = table["Party"].ne("IND") & table["Party"].ne("NOTA")
         unmatched.append(
@@ -885,7 +909,7 @@ def main():
         "sha256": sha256(byelections.CARDS_OUT),
     }
     audit = (
-        pd.concat([*tables.values(), *by_tables.values(), adjourned, missing])
+        pd.concat([*tables.values(), *by_tables.values(), adjourned, *missing.values()])
         .query("Party_Match not in ['independent', 'nota']")
         .groupby(
             [

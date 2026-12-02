@@ -803,6 +803,34 @@
       "dataset": "ECI, Bye-elections 1997, Legislative Assembly of Uttar Pradesh, constituency 385",
       "sha256": "589c043757c1a2696e456b4865819152ed1a9f5de44febe4c7773ed351c3cbb3",
       "note": "Not in ECI's 1996 Uttar Pradesh report; ECI lists the poll among the February 1997 by-elections, so Poll_No 1."
+    },
+    {
+      "election": "lok_sabha",
+      "state": "Meghalaya",
+      "seat": 1,
+      "general_year": 1980,
+      "poll_no": 1,
+      "poll_date": "1983-02-17",
+      "format": "eci_transcribed",
+      "path": "data/raw/eci_reports/adjourned/eci_annual_report_1983/First_Annual_Report_1983.pdf",
+      "url": "https://onoe.gov.in/reports/First%20Annual%20Report%20(1983).pdf (Internet Archive capture of 2025-12-06; the host times out from here)",
+      "obtained": "Downloaded by Priyadarshi Amar on 2026-12-01 from the Internet Archive; its SHA-1 equals the archive's recorded digest, the same content as seven of eight captures since January 2024. Details in data/raw/eci_reports/adjourned/MANIFEST.csv and fetch_log.jsonl",
+      "dataset": "ECI, First Annual Report 1983, chapter V and appendix IX (Detailed results of parliamentary bye-elections), 1-Shillong",
+      "sha256": "e0c46fdd6f4d8b745ad6ee71ba96508db593218590dd7f242cb0b85ec981004d",
+      "transcription": {
+        "path": "data/raw/eci_reports/adjourned/eci_annual_report_1983/shillong_1983.csv",
+        "sha256": "39565f8eefcd305207f524474a4ea2b1f66791f39b676a1d726972a2b253ee4d"
+      },
+      "printed": {
+        "pdf_page": 113,
+        "seat": 1,
+        "name": "SHILLONG",
+        "type": "GEN",
+        "valid": 299206,
+        "rejected": 12753,
+        "polled": 311959
+      },
+      "note": "The report is a scan (ABBYY text layer). The six rows are transcribed by hand from appendix IX and checked against its printed totals and the page's text layer. ECI reports the poll as a bye-election, so Poll_No 1. Electors empty: the appendix prints 3,11,959 for both electors and votes polled."
     }
   ]
 }

@@ -628,6 +628,63 @@ def read_eci_bye_page(path):
     )
 
 
+def indian(number):
+    """A count as ECI prints it: 299206 -> "2,99,206"."""
+    digits = str(int(number))
+    if len(digits) <= 3:
+        return digits
+    head, tail = digits[:-3], digits[-3:]
+    groups = []
+    while len(head) > 2:
+        head, groups = head[:-2], [head[-2:]] + groups
+    return ",".join(([head] if head else []) + groups + [tail])
+
+
+def read_eci_transcribed(pdf_path, table_path, printed):
+    """One seat's result transcribed by hand from a scanned ECI report (the
+    1983 annual report, appendix IX) into a CSV of serial, candidate, party and
+    votes.
+
+    The transcription must reproduce the report's own figures: serials run
+    1..n, the votes add up to the printed valid votes, valid and rejected votes
+    add up to the printed votes polled, and the first candidate (marked
+    elected) has the most votes. Each figure must also appear, as ECI prints
+    it, in the text layer of the PDF page cited, a read that shares nothing
+    with the transcription.
+    """
+    import pdfplumber
+
+    rows = pd.read_csv(table_path)
+    label = f"{table_path}"
+    if rows["serial"].tolist() != list(range(1, len(rows) + 1)):
+        raise SystemExit(f"{label}: serials {rows['serial'].tolist()}")
+    if rows["votes"].sum() != printed["valid"]:
+        raise SystemExit(f"{label}: votes add up to {rows['votes'].sum()}")
+    if printed["valid"] + printed["rejected"] != printed["polled"]:
+        raise SystemExit(f"{label}: valid and rejected votes do not make the poll")
+    if rows["votes"].idxmax() != 0:
+        raise SystemExit(f"{label}: the elected candidate is not first")
+    with pdfplumber.open(pdf_path) as pdf:
+        text = pdf.pages[printed["pdf_page"] - 1].extract_text() or ""
+    figures = list(rows["votes"]) + [
+        printed[k] for k in ("valid", "rejected", "polled")
+    ]
+    absent = [indian(n) for n in figures if indian(n) not in text]
+    if absent:
+        raise SystemExit(f"{label}: not on PDF page {printed['pdf_page']}: {absent}")
+    return pd.DataFrame(
+        {
+            "Constituency_No": printed["seat"],
+            "Constituency_Name": printed["name"],
+            "Constituency_Type": printed["type"],
+            "Electors": printed.get("electors"),
+            "Candidate": rows["candidate"],
+            "Party_Source": rows["party"],
+            "Votes": rows["votes"],
+        }
+    )
+
+
 READERS = {
     "eci_uncontested": read_eci_uncontested,
     "eci_bye_page": read_eci_bye_page,

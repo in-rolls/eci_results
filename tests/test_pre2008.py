@@ -56,3 +56,49 @@ def test_facts_come_from_the_same_boundaries_only():
 def test_seat_names_allow_eci_spellings():
     assert same_seat("DERGAON", "DERGOAN")
     assert not same_seat("NAZIRA", "MARGHERITA")
+
+
+GAPS = Path("data/tcpd_gaps.csv")
+RELEASE = Path("data/release")
+
+
+@pytest.mark.skipif(not RAW.exists(), reason="raw reports not present")
+def test_shillong_transcription_matches_the_printed_totals():
+    from eci_results.sources import read_eci_transcribed
+
+    folder = RAW / "eci_annual_report_1983"
+    printed = {"pdf_page": 113, "seat": 1, "name": "SHILLONG", "type": "GEN",
+               "valid": 299206, "rejected": 12753, "polled": 311959}  # fmt: skip
+    frame = read_eci_transcribed(
+        folder / "First_Annual_Report_1983.pdf", folder / "shillong_1983.csv", printed
+    )
+    assert len(frame) == 6
+    assert frame["Votes"].sum() == 299206
+    assert frame["Votes"].max() == 87351
+
+
+def test_indian_digit_grouping():
+    from eci_results.sources import indian
+
+    assert [indian(n) for n in (587, 4969, 87351, 299206, 1209486)] == [
+        "587", "4,969", "87,351", "2,99,206", "12,09,486"]  # fmt: skip
+
+
+def test_assam_1980_lok_sabha_is_listed_seat_by_seat():
+    gaps = pd.read_csv(GAPS, dtype={"seat": str})
+    assam = gaps[gaps["election"].eq("lok_sabha") & gaps["state"].eq("Assam")]
+    assert sorted(assam["seat"].astype(int)) == list(range(3, 15))
+    completed = assam[assam["outcome"].str.contains("completed in 1983")]
+    assert sorted(completed["seat"].astype(int)) == [3, 4, 7, 11, 12]
+
+
+@pytest.mark.skipif(not RELEASE.exists(), reason="release files not built")
+def test_every_added_seat_is_built_and_nothing_else():
+    gaps = pd.read_csv(GAPS, dtype={"seat": str})
+    added = gaps[gaps["outcome"].str.startswith("added")]
+    want = {(r.state, int(r.seat), int(r.poll_no)) for r in added.itertuples()}
+    built = set()
+    for name in ["AE_missing_before_2008.csv.gz", "GE_missing_before_2008.csv.gz"]:
+        rows = pd.read_csv(RELEASE / name)
+        built |= set(zip(rows["State_Name"], rows["Constituency_No"], rows["Poll_No"]))
+    assert want == built
