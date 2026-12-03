@@ -226,8 +226,13 @@ its candidates, electors, total valid votes and NOTA must equal the rows.
 
 ## Seats TCPD lacks before 2008
 
-Before the 2008 delimitation, TCPD's general elections lack 70 seats, found the
-same way (seat numbers missing from 1 to the state's last seat).
+Before the 2008 delimitation, TCPD's general elections lack 70 seats: every
+seat number missing between 1 and the highest number TCPD has for that state
+and election, with two adjustments. Assam's 1972 assembly lacks seats 1-3 and
+22-30, the Mizo and Khasi-Garo hills seats that left Assam when Mizoram and
+Meghalaya were formed that year, so they are not missing polls. TCPD's 1980
+Lok Sabha rows for Assam stop at seat 2 of its 14, so seats 3-14 are added to
+the list. The build recomputes this set and stops if it differs from the list.
 [`data/tcpd_gaps.csv`](data/tcpd_gaps.csv) classifies each one, with the ECI
 documents that decide it (files under `data/raw/eci_reports/adjourned/`, whose
 `MANIFEST.csv` names the seats each file decides) and the evidence, with page
@@ -252,9 +257,16 @@ term's `Assembly_No`, the poll's year and month, `Poll_No` 1).
 | Lok Sabha 1980: Shillong (Meghalaya, 1) | Not filled in 1980 (every candidate withdrew); polled 17 February 1983 | Poll_No 1, 1983, month 2, 7th Lok Sabha | ECI's First Annual Report, 1983: chapter V and appendix IX |
 
 An unopposed winner is one row with `Votes` 0, `Valid_Votes` 0,
-`Turnout_Percentage` 0, `Deposit_Lost` "no" and `Margin` 0, as in 220 of
-TCPD's 268 one-candidate rows. (The 2024 and by-election files here leave
-those columns empty for unopposed seats instead.) Each by-election page is
+`Turnout_Percentage` 0, `Deposit_Lost` "no" and `Margin` 0, TCPD's most common
+coding. The build counts it on TCPD's file and writes the counts to
+[`unopposed_check.csv`](data/release/unopposed_check.csv):
+
+<!-- unopposed:start -->
+Of the 268 rows in one-candidate contests in TCPD's assembly file, 233 have `Votes` 0 and 211 are coded exactly this way.
+<!-- unopposed:end -->
+
+(The 2024 and by-election files here leave those columns empty for unopposed
+seats instead.) Each by-election page is
 checked against itself: its candidates must be as many as its count of
 contesting candidates and add up to its valid votes, and its general and
 service electors to its total. For an unopposed seat, the seat summary must
@@ -262,10 +274,17 @@ count one contesting candidate, and Detailed Results must list that one
 candidate as the summary's winner. Seat facts come from the seat's latest TCPD
 row on the same boundaries, and the build stops if ECI's name or reservation
 differs (ECI spells Dergaon "Dergoan"; TCPD types Sikkim's Bhutia-Lepcha seats
-ST until 1999 and BL from 2004, as ECI does in 2004). Four Assam candidates'
-sex is blank on ECI's page and stays empty. Matching parties ignores the year,
+ST until 1999 and BL from 2004, as ECI does in 2004). Four Dispur candidates'
+sex is blank on ECI's page and stays empty, though the page's own summary
+counts all five contestants as men; ECI prints a woman as `W`, read as F.
+"Mrityu8njoy Sarmah" is spelled as ECI prints it. Matching parties ignores the year,
 so a match to a party PPI first records after the poll is dropped: `LSP` in
-Shikarpur, 1997, is not the Lok Satta Party of 2006.
+Shikarpur, 1997, is not the Lok Satta Party of 2006. A party's label in these
+rows is the one TCPD prints for it in that state at the nearest election (`HPD`
+for Meghalaya, 1983, where TCPD's 2014-2023 rows print `HSPDP`); the files
+after 2014 keep the 2014-2023 label. Sex and category codes go through one map
+in every reader: a blank cell stays empty, and any code not in the map stops
+the build.
 
 **Shillong.** ECI's annual report for 1983 is a scanned PDF with a text layer
 (onoe.gov.in times out from here; the copy is the Internet Archive's capture of
@@ -274,9 +293,11 @@ captures since January 2024). Appendix IX's six rows are transcribed by hand
 into `eci_annual_report_1983/shillong_1983.csv`. The reader checks the
 transcription against the page: the votes add up to the printed 2,99,206 valid
 votes, valid and rejected votes (12,753) to the 3,11,959 polled, the first
-candidate (elected, 87,351) has the most votes, and every figure appears, as
-ECI prints it, in the text layer of PDF page 113. The appendix prints 3,11,959
-for electors too, which cannot equal votes polled, so `Electors` is empty.
+candidate (elected, 87,351) has the most votes, and each row's serial, party
+and votes equal, in order, those the text layer of PDF page 113 gives for the
+seat. The appendix prints the same 3,11,959 for electors as for votes polled,
+which would mean every elector voted; the figure is suspect, so `Electors` is
+empty.
 
 The other 56 are not added:
 
@@ -302,17 +323,20 @@ The other 56 are not added:
   are TCPD rows with `Poll_No` 1. ECI's by-election workbook for 1952 to 1995
   lists all three; for the two assembly seats TCPD has only the workbook's
   winner and runner-up.
-- **Not polled before the next general election (26).** Shampukur (West Bengal
-  1971): "poll countermanded ... due to death of the candidate"; it is in the
-  March 1972 general election. Lungleh (Assam 1967): "no nomination filed".
-  Assam 1983, 17 seats: ECI's report has 109 of 126; 14 have no page and three
-  (Bongaigaon, Dhekiajuli, Sootea) a blank one, and the 1983 annual report's
-  appendix X lists all 17 as vacant on 31 December 1983, "Poll adjourned".
-  Lok Sabha 1980, Assam: Kokrajhar (5), Barpeta (6), Mangaldoi (8), Tezpur
-  (9), Nowgong (10), Dibrugarh (13) and Lakhimpur (14), the seven in
-  appendix VIII, whose polls of 17 and 20 February 1983 were adjourned
-  (Mangaldoi's countermanded on a candidate's death); all of Assam's seats
-  polled in 1985, as part of the 8th Lok Sabha.
+- **Not polled before the next general election (2).** Shampukur (West
+  Bengal 1971): "poll countermanded ... due to death of the candidate"; it is
+  in the March 1972 general election. Lungleh (Assam 1967): "no nomination
+  filed".
+- **Vacant at the end of 1983 (24).** Assam 1983, 17 assembly seats: ECI's
+  report has 109 of 126; 14 have no page and three (Bongaigaon, Dhekiajuli,
+  Sootea) a blank one, and the 1983 annual report's appendix X lists all 17 as
+  vacant on 31 December 1983, "Poll adjourned". Lok Sabha 1980, Assam:
+  Kokrajhar (5), Barpeta (6), Mangaldoi (8), Tezpur (9), Nowgong (10),
+  Dibrugarh (13) and Lakhimpur (14), the seven in appendix VIII, whose polls of
+  17 and 20 February 1983 were adjourned (Mangaldoi's countermanded on a
+  candidate's death). That is all ECI's documents here show: none says
+  whether a poll was held between 1984 and the general election of December
+  1985, in which all these seats polled.
 - **Unresolved (19).** ECI's reports note a countermand or the lack of a
   nomination for Nathupur (Uttar Pradesh 1974, 207), Viramgam (Gujarat 1975,
   63) and Chilka (Odisha 1974, 58), and leave out without a note six Manipur

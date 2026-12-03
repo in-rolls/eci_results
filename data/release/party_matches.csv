@@ -1807,7 +1807,7 @@ HMR,Odisha,HMR,,unmatched,0,1
 HMSP,Bihar,HMSP,3172.0,ECI name,1,1
 HNDPPD,Jharkhand,HNDPPD,,unmatched,0,1
 HNDSWRJD,Gujarat,HNDSWRJD,,unmatched,0,1
-HPD,Meghalaya,HSPDP,3208.0,exact,1,1
+HPD,Meghalaya,HPD,3208.0,exact,1,1
 HRJSP,Chandigarh,HRJSP,,unmatched,0,1
 HRJSP,Haryana,HRJSP,,unmatched,0,1
 HS,Gujarat,HS,,unmatched,0,1
@@ -1959,7 +1959,7 @@ LSEP,Chhattisgarh,LSEP,,unmatched,0,1
 LSMP,Bihar,Lok Samaj Party,24968.0,ECI name,1,1
 LSMP,Chhattisgarh,Lok Samaj Party,24968.0,ECI name,1,1
 LSNP,Bihar,BJKVP,1278.0,ECI name,1,1
-LSP,Uttar_Pradesh,LSP,,unmatched,4,1
+LSP,Uttar_Pradesh,LSP,,unmatched,0,1
 LTSP,Madhya_Pradesh,LTSP,24772.0,exact,2,1
 Liberal Socialist Party,Haryana,Liberal Socialist Party,,unmatched,0,1
 Lokrajya Janata Party,Maharashtra,Lokrajya Janata Party,,unmatched,0,1
