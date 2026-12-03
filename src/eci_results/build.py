@@ -32,7 +32,7 @@ import pandas as pd
 from eci_results import byelections
 from eci_results.fetch import SOURCE, check, sha256
 from eci_results.rules import CONTEST, derive
-from eci_results.sources import READERS, tcpd_state
+from eci_results.sources import READERS, read_eci_transcribed, tcpd_state
 
 RELEASE = Path("data/release")
 MANIFEST = Path("MANIFEST.json")
@@ -46,6 +46,14 @@ ELECTION_TYPE = {
 TCPD_FILE = {"lok_sabha": "tcpd_GE", "assembly": "tcpd_AE"}
 OUTPUT = {"lok_sabha": "GE_2024.csv.gz", "assembly": "AE_2023_2026.csv.gz"}
 ADJOURNED_OUTPUT = "AE_adjourned_2016_2023.csv.gz"
+MISSING_OUTPUT = {
+    "lok_sabha": "GE_missing_before_2008.csv.gz",
+    "assembly": "AE_missing_before_2008.csv.gz",
+}
+GAPS = Path("data/tcpd_gaps.csv")
+INTEGER_COLUMNS = ["Year", "month", "Assembly_No", "Poll_No"]
+UNOPPOSED_OUT = RELEASE / "unopposed_check.csv"
+ADJOURNED_RAW = Path("data/raw/eci_reports/adjourned")
 BY_OUTPUT = {
     "lok_sabha": "GE_byelections_2022_2026.csv.gz",
     "assembly": "AE_byelections_2022_2026.csv.gz",
@@ -270,14 +278,36 @@ def party_lookup(ppi, tcpd, eci_names):
     names = pd.DataFrame({"k": ppi["Party_Name"].map(key), "id": ppi["Party_ID"]})
     index["name"] = names.drop_duplicates().groupby("k")["id"].agg(list).to_dict()
     aliases = pd.read_csv(ALIASES)
+    every = pd.concat(tcpd.values())
+    every = every[every["Party_ID"].notna()]
+    era = (
+        every.groupby(["Party_ID", "State_Name", "Year"])["Party"]
+        .agg(lambda s: s.mode().iloc[0])
+        .reset_index()
+    )
     return {
         "label": label.to_dict(),
+        "era": era,
         "alias": dict(zip(aliases["source_name"].map(key), aliases["Party_ID"])),
         "index": index,
         "states": ppi.groupby("Party_ID")["State_Name"].agg(set).to_dict(),
         "size": recent["Party_ID"].value_counts().to_dict(),
         "eci_name": eci_names,
     }
+
+
+def era_label(pid, state, year, lookup):
+    """TCPD's own label for a party in a state at the election nearest `year`
+    (the earlier one on a tie), for rows before 2014: HPD in Meghalaya, 1983,
+    where TCPD's 2014-2023 rows print HSPDP. None if TCPD has no row for the
+    party in that state."""
+    era = lookup["era"]
+    rows = era[era["Party_ID"].eq(pid) & era["State_Name"].eq(state)]
+    if rows.empty:
+        return None
+    gap = (rows["Year"] - year).abs()
+    nearest = rows.assign(gap=gap).sort_values(["gap", "Year"]).iloc[0]
+    return nearest["Party"]
 
 
 def load_parties(source, tcpd):
@@ -608,6 +638,250 @@ def adjourned_table(source, tcpd, parties):
     return derive(table, CONTEST)
 
 
+def facts_before(tcpd, state, seat, general_year):
+    """A seat's facts from its latest TCPD general-election row on the
+    boundaries of the general election of `general_year` (same DelimID), up to
+    and including that year."""
+    rows = tcpd[tcpd["State_Name"].eq(state) & tcpd["Poll_No"].eq(0)]
+    delim = rows.loc[rows["Year"].eq(general_year), "DelimID"].unique()
+    if len(delim) != 1:
+        raise SystemExit(f"{state} {general_year}: DelimID {list(delim)}")
+    rows = rows[
+        rows["DelimID"].eq(delim[0])
+        & rows["Year"].le(general_year)
+        & rows["Constituency_No"].eq(seat)
+    ]
+    if rows.empty:
+        raise SystemExit(f"{state} {seat}: no TCPD row on {general_year}'s boundaries")
+    return rows.sort_values("Year").iloc[-1]
+
+
+def same_seat(theirs, ours):
+    """Seat names agree, allowing ECI's spellings (Dergoan for Dergaon)."""
+    a, b = key(theirs), key(ours)
+    ratio = difflib.SequenceMatcher(None, a, b).ratio()
+    return ratio >= SEAT_NAME_MATCH or a in b or b in a
+
+
+def missing_tables(source, generals, theirs, parties):
+    """Seats missing from TCPD's general elections before 2008 that ECI
+    reports (source.json "pre2008"; every listed seat is in data/tcpd_gaps.csv),
+    one table per election ("lok_sabha", "assembly").
+
+    ECI's report decides the coding. A seat in the general election's own
+    statistical report (the unopposed seats) is Poll_No 0 with the election's
+    Assembly_No, Year and month. A seat ECI lists among by-elections (the
+    adjourned Assam 1996 and Uttar Pradesh 1996 polls; Shillong, 1983, in ECI's
+    annual report) is coded as the by-elections file codes one: the term's
+    Assembly_No, Year and month of the poll, and Poll_No after any
+    by-election TCPD has for the seat in that term
+    (the build stops if TCPD has one, since the order would then need
+    checking). Seat facts come from the seat's latest TCPD row on the same
+    boundaries; the build stops if the name or reservation differs.
+    """
+    frames = []
+    for item in source.get("pre2008", []):
+        state, seat = item["state"], item["seat"]
+        label = f"{item['election']} {state} {item['general_year']} seat {seat}"
+        tcpd = generals[item["election"]]
+        if item["format"] == "eci_transcribed":
+            frame = read_eci_transcribed(
+                check(item), check(item["transcription"]), item["printed"]
+            )
+        else:
+            frame = READERS[item["format"]](check(item))
+        frame = frame[frame["Constituency_No"].eq(seat)].copy()
+        if frame.empty:
+            raise SystemExit(f"{label}: not in {item['path']}")
+        frame["State_Name"] = state
+        poll_date = item.get("poll_date")
+        if poll_date is None:
+            # Unopposed: no poll; check the term against the election's month.
+            general = tcpd[
+                tcpd["State_Name"].eq(state) & tcpd["Year"].eq(item["general_year"])
+            ]
+            poll_date = f"{item['general_year']}-{int(general['month'].max()):02d}-01"
+        if "Poll_Date" in frame and frame["Poll_Date"].ne(poll_date).any():
+            raise SystemExit(f"{label}: source gives {frame['Poll_Date'].iloc[0]}")
+        term = adjourned_term(tcpd, state, seat, item["general_year"], poll_date)
+        facts = facts_before(tcpd, state, seat, item["general_year"])
+        name = frame["Constituency_Name"].iloc[0]
+        if not same_seat(facts["Constituency_Name"], name):
+            raise SystemExit(f"{label}: name {name}, TCPD {facts['Constituency_Name']}")
+        kind = frame["Constituency_Type"].iloc[0]
+        # TCPD types Sikkim's Bhutia-Lepcha seats ST until 1999 and BL from 2004.
+        if kind != facts["Constituency_Type"] and (
+            kind,
+            facts["Constituency_Type"],
+        ) != (
+            "BL",
+            "ST",
+        ):
+            raise SystemExit(f"{label}: type {kind}, TCPD {facts['Constituency_Type']}")
+        # TCPD's Lok Sabha file has no District_Name or Sub_Region.
+        for col in SEAT_FACTS + ["Constituency_Name"]:
+            if col != "Constituency_Type" and col in facts:
+                frame[col] = facts[col]
+        frame["Assembly_No"] = term["Assembly_No"]
+        if item["poll_no"] == 0:
+            frame["Year"], frame["month"] = term["Year"], term["month"]
+            frame["Poll_No"] = 0
+        else:
+            held = pd.Timestamp(poll_date)
+            prior = theirs[
+                theirs["election"].eq(item["election"])
+                & theirs["State_Name"].eq(state)
+                & theirs["Assembly_No"].eq(term["Assembly_No"])
+                & theirs["Constituency_No"].eq(seat)
+            ]
+            if not prior.empty:
+                raise SystemExit(f"{label}: TCPD has by-elections in this term")
+            frame["Year"], frame["month"], frame["Poll_No"] = held.year, held.month, 1
+        frame["Election_Type"] = ELECTION_TYPE[item["election"]]
+        frame["election"] = item["election"]
+        frames.append(map_parties(frame, parties))
+    table = pd.concat(frames, ignore_index=True)
+    # Labels are matched without regard to year; a party PPI first records
+    # after the poll is another party (LSP in Uttar Pradesh, 1997, is not the
+    # Lok Satta Party of 2006), so the label stays unmatched.
+    ppi = pd.read_csv(check(source["reference"]["ppi"]), low_memory=False)
+    start = ppi.groupby("Party_ID")["Start_Year"].min()
+    later = table["Party_ID"].map(start).gt(table["Year"])
+    table.loc[later, "Party"] = table.loc[later, "Party_Source"]
+    table.loc[later, ["Party_ID", "Party_Match", "Party_Candidates"]] = [
+        None,
+        "unmatched",
+        0,
+    ]
+    # Before 2014, label a party as TCPD's rows of that time and state do.
+    early = table["Year"].lt(2014) & table["Party_ID"].notna()
+    early &= ~table["Party_Match"].isin(["independent", "nota"])
+    for i in table.index[early]:
+        found = era_label(
+            table.at[i, "Party_ID"],
+            table.at[i, "State_Name"],
+            table.at[i, "Year"],
+            parties,
+        )
+        if found is not None:
+            table.at[i, "Party"] = found
+    for col in ["Electors", "Age", "Assembly_No", "Votes"]:
+        table[col] = pd.to_numeric(table.get(col), errors="coerce")
+    for col in ["Sex", "Candidate_Type"]:
+        if col not in table:
+            table[col] = None
+    table = derive(table, CONTEST)
+    gaps_gate(source, table, theirs)
+    # Shillong has no electors; keep the column whole numbers in both files.
+    table["Electors"] = table["Electors"].astype("Int64")
+    return {e: t.drop(columns="election") for e, t in table.groupby("election")}
+
+
+def gaps_gate(source, table, theirs):
+    """Stop unless data/tcpd_gaps.csv and the built rows agree: every seat
+    marked added is built with that Poll_No and nothing else is; every listed
+    seat is missing from TCPD's general election of that year; seats marked
+    "in TCPD as a by-election" have a TCPD by-election in the term; and each
+    of a seat's sources (several are separated by "; ") is a file in
+    MANIFEST.csv."""
+    gaps = pd.read_csv(GAPS, dtype={"seat": str})
+    listed = set(pd.read_csv(ADJOURNED_RAW / "MANIFEST.csv")["path"])
+    tcpd = {
+        e: pd.read_csv(check(source["reference"][f]), low_memory=False)
+        for e, f in TCPD_FILE.items()
+    }
+    problems = []
+    for g in gaps.itertuples():
+        first, _, last = g.seat.partition("-")
+        seats = range(int(first), int(last or first) + 1)
+        rows = tcpd[g.election]
+        rows = rows[rows["State_Name"].eq(g.state) & rows["Poll_No"].eq(0)]
+        if rows[rows["Year"].eq(g.year) & rows["Constituency_No"].isin(seats)].shape[0]:
+            problems.append(f"{g.state} {g.year} {g.seat}: TCPD has it")
+        for path in g.source.split("; "):
+            if path not in listed:
+                problems.append(f"{g.state} {g.year} {g.seat}: {path} not in MANIFEST")
+        if g.outcome == "in TCPD as a by-election":
+            term = rows.loc[rows["Year"].eq(g.year), "Assembly_No"].iloc[0]
+            found = theirs[
+                theirs["election"].eq(g.election)
+                & theirs["State_Name"].eq(g.state)
+                & theirs["Assembly_No"].eq(term)
+                & theirs["Constituency_No"].isin(seats)
+            ]
+            if found.empty:
+                problems.append(f"{g.state} {g.year} {g.seat}: no TCPD by-election")
+    listed = set()
+    for g in gaps.itertuples():
+        first, _, last = g.seat.partition("-")
+        listed |= {
+            (g.election, g.state, int(g.year), s)
+            for s in range(int(first), int(last or first) + 1)
+        }
+    found = tcpd_gaps(tcpd)
+    if listed != found:
+        problems.append(
+            f"tcpd_gaps.csv lists {sorted(listed - found)} that TCPD has; "
+            f"TCPD lacks {sorted(found - listed)} that it does not list"
+        )
+    problems += added_mismatches(gaps, table)
+    if problems:
+        raise SystemExit("data/tcpd_gaps.csv:\n" + "\n".join(problems))
+
+
+# How data/tcpd_gaps.csv's seats are found: every seat number missing between 1
+# and the highest number TCPD has for a state's general election before 2008,
+# with two adjustments. Assam's 1972 assembly lacks seats 1-3 and 22-30, the
+# Mizo and Khasi-Garo hills seats that left Assam when Mizoram and Meghalaya
+# were formed in 1972: not missing polls. TCPD's 1980 Lok Sabha rows for Assam
+# stop at seat 2 of its 14, so seats 3-14 are not found by the rule but are
+# missing.
+NOT_GAPS = {("assembly", "Assam", 1972): [1, 2, 3, *range(22, 31)]}
+UNSEEN_GAPS = {("lok_sabha", "Assam", 1980): list(range(3, 15))}
+
+
+def tcpd_gaps(tcpd):
+    """Every (election, state, year, seat) TCPD's general elections before
+    2008 lack, by the rule above."""
+    found = set()
+    for election, rows in tcpd.items():
+        rows = rows[rows["Poll_No"].eq(0) & rows["Year"].lt(2008)]
+        for (state, year), seats in rows.groupby(["State_Name", "Year"]):
+            have = set(seats["Constituency_No"].astype(int))
+            found |= {
+                (election, state, int(year), s)
+                for s in range(1, max(have) + 1)
+                if s not in have
+            }
+    for (election, state, year), seats in NOT_GAPS.items():
+        found -= {(election, state, year, s) for s in seats}
+    for (election, state, year), seats in UNSEEN_GAPS.items():
+        found |= {(election, state, year, s) for s in seats}
+    return found
+
+
+def added_mismatches(gaps, table):
+    """Seats where the built rows differ from data/tcpd_gaps.csv: a seat marked
+    added that is missing, built with another Poll_No, or built with a number
+    of rows other than its count of candidates; or a built seat not marked
+    added."""
+    added = gaps[gaps["outcome"].str.startswith("added")]
+    want = {
+        (r.election, r.state, int(r.seat), int(r.poll_no)): int(r.candidates)
+        for r in added.itertuples()
+    }
+    keys = ["election", "State_Name", "Constituency_No", "Poll_No"]
+    built = {
+        (e, s, int(n), int(p)): rows
+        for (e, s, n, p), rows in table.groupby(keys).size().items()
+    }
+    return [
+        f"{seat}: tcpd_gaps.csv expects {want.get(seat)} rows, built {built.get(seat)}"
+        for seat in sorted(set(want) | set(built))
+        if want.get(seat) != built.get(seat)
+    ]
+
+
 def gate(frame, item, tcpd):
     """Stop the build if a seat is missing or the totals disagree."""
     label = f"{item['election']} {item['year']} {item['state']}"
@@ -667,12 +941,32 @@ def coverage(tables):
     return "\n".join(lines)
 
 
-def update_readme(text):
+def update_readme(text, block="coverage"):
     readme = README.read_text()
-    start, end = "<!-- coverage:start -->", "<!-- coverage:end -->"
+    start, end = f"<!-- {block}:start -->", f"<!-- {block}:end -->"
     head, rest = readme.split(start)
     _, tail = rest.split(end)
     README.write_text(f"{head}{start}\n{text}\n{end}{tail}")
+
+
+def unopposed_coding(source):
+    """How TCPD codes a contest with one candidate, counted on its pinned
+    assembly file (by-elections included): rows in one-candidate contests, how
+    many have Votes 0, and how many have the full coding used here for an
+    unopposed winner (Votes, Valid_Votes, Turnout_Percentage and Margin 0,
+    Deposit_Lost "no")."""
+    tcpd = pd.read_csv(check(source["reference"]["tcpd_AE"]), low_memory=False)
+    one = tcpd[tcpd["N_Cand"].eq(1)]
+    zero = one["Votes"].eq(0)
+    full = zero & one["Valid_Votes"].eq(0) & one["Turnout_Percentage"].eq(0)
+    full &= one["Margin"].eq(0) & one["Deposit_Lost"].eq("no")
+    counts = {"rows": len(one), "votes_0": int(zero.sum()), "coded_so": int(full.sum())}
+    pd.DataFrame([counts]).to_csv(UNOPPOSED_OUT, index=False)
+    return (
+        f"Of the {counts['rows']:,} rows in one-candidate contests in TCPD's "
+        f"assembly file, {counts['votes_0']:,} have `Votes` 0 and "
+        f"{counts['coded_so']:,} are coded exactly this way."
+    )
 
 
 def main():
@@ -699,6 +993,8 @@ def main():
     outputs += [(e, BY_OUTPUT[e], by_tables[e]) for e in BY_OUTPUT]
     adjourned = adjourned_table(source, tcpd["assembly"], parties)
     outputs += [("assembly", ADJOURNED_OUTPUT, adjourned)]
+    missing = missing_tables(source, tcpd, theirs, parties)
+    outputs += [(e, MISSING_OUTPUT[e], missing[e]) for e in MISSING_OUTPUT]
     for election, name, table in outputs:
         named = table["Party"].ne("IND") & table["Party"].ne("NOTA")
         unmatched.append(
@@ -710,6 +1006,13 @@ def main():
             .assign(election=election)
         )
         table = table.reindex(columns=tcpd[election].columns)
+        # TCPD writes these as integers; a column that held a blank while being
+        # built would otherwise be written as 1983.0.
+        for col in INTEGER_COLUMNS:
+            whole = pd.to_numeric(table[col], errors="raise")
+            if (whole.dropna() % 1).ne(0).any():
+                raise SystemExit(f"{name}: {col} has a fraction")
+            table[col] = whole.astype("Int64")
         path = RELEASE / name
         table.to_csv(path, index=False, compression=GZIP)
         manifest["files"][str(path)] = {
@@ -724,7 +1027,7 @@ def main():
         "sha256": sha256(byelections.CARDS_OUT),
     }
     audit = (
-        pd.concat([*tables.values(), *by_tables.values(), adjourned])
+        pd.concat([*tables.values(), *by_tables.values(), adjourned, *missing.values()])
         .query("Party_Match not in ['independent', 'nota']")
         .groupby(
             [
@@ -753,8 +1056,11 @@ def main():
         ascending=[False, True, True, True, True],
     ).to_csv(parties_out, index=False)
     manifest["files"][str(parties_out)] = {"sha256": sha256(parties_out)}
+    unopposed = unopposed_coding(source)
+    manifest["files"][str(UNOPPOSED_OUT)] = {"sha256": sha256(UNOPPOSED_OUT)}
     MANIFEST.write_text(json.dumps(manifest, indent=2) + "\n")
     update_readme(coverage(tables))
+    update_readme(unopposed, "unopposed")
     print(f"wrote {', '.join(manifest['files'])}")
 
 

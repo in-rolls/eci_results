@@ -19,13 +19,38 @@ STATE_CODES = {
 }  # fmt: skip
 NOTA_NAMES = {"NOTA", "NONE OF THE ABOVE"}
 # TCPD's majority codings (it mixes M/MALE and GEN/GENERAL across years).
-SEX = {"MALE": "M", "FEMALE": "F", "THIRD": "O", "OTHERS": "O", "TG": "O"}
+SEX = {"MALE": "M", "FEMALE": "F", "THIRD": "O", "OTHERS": "O", "TG": "O",
+       "M": "M", "F": "F", "W": "F", "WOMAN": "F"}  # fmt: skip
 # BL is Sikkim's Bhutia-Lepcha seat category, which TCPD also uses.
-CATEGORY = {"GENERAL": "GEN", "SC": "SC", "ST": "ST", "BL": "BL"}
+CATEGORY = {"GENERAL": "GEN", "GEN": "GEN", "SC": "SC", "ST": "ST", "BL": "BL"}
 
 
 # ECI names TCPD writes differently.
 STATE_NAMES = {"NCT_OF_Delhi": "Delhi", "NCT_of_Delhi": "Delhi"}
+
+
+# Cells a source leaves empty. Anything else must be a known code (code()).
+BLANK = {"", "NAN", "NONE", "&NBSP;"}
+
+
+def code(value, table, what, where):
+    """Map a source's sex or category code through `table`. A blank cell is
+    empty; any other code not in the table stops the build, so a new code
+    (ECI's "W" for a woman, say) cannot silently become a blank."""
+    if value is None or (not isinstance(value, str) and pd.isna(value)):
+        return None
+    text = str(value).replace("\xa0", " ").strip().upper()
+    if text in BLANK:
+        return None
+    if text not in table:
+        raise SystemExit(f"{where}: unknown {what} code {value!r}")
+    return table[text]
+
+
+def codes(values, table, what, where):
+    return pd.Series(
+        [code(v, table, what, where) for v in values], index=values.index, dtype=object
+    )
 
 
 def tcpd_state(name):
@@ -52,9 +77,9 @@ def read_eci_report(path):
             "Candidate": report["Candidate Name"].str.strip(),
             "Party_Source": report["Party Name"].str.strip(),
             "Votes": pd.to_numeric(report["Total"], errors="coerce"),
-            "Sex": report["Gender"].str.upper().map(SEX),
+            "Sex": codes(report["Gender"], SEX, "sex", path),
             "Age": pd.to_numeric(report["Age"], errors="coerce"),
-            "Candidate_Type": report["Category"].str.upper().map(CATEGORY),
+            "Candidate_Type": codes(report["Category"], CATEGORY, "category", path),
             "Electors": pd.to_numeric(report["Total Electors"], errors="coerce"),
             "Source_Valid_Votes": pd.to_numeric(report["Valid Votes"], errors="coerce"),
         }
@@ -118,12 +143,9 @@ def read_eci_detailed(path):
                 .str.strip(),
                 "Party_Source": table["PARTY"].astype(str).str.strip(),
                 "Votes": pd.to_numeric(table["TOTAL"], errors="coerce"),
-                "Sex": table[sex].astype(str).str.upper().map(SEX),
+                "Sex": codes(table[sex], SEX, "sex", path),
                 "Age": pd.to_numeric(table["AGE"], errors="coerce"),
-                "Candidate_Type": table["CATEGORY"]
-                .astype(str)
-                .str.upper()
-                .map(CATEGORY),
+                "Candidate_Type": codes(table["CATEGORY"], CATEGORY, "category", path),
                 "Electors": pd.to_numeric(table["TOTAL ELECTORS"], errors="coerce"),
             }
         )
@@ -432,12 +454,13 @@ def read_eci_detailed_pdf(path):
             )  # fmt: skip
         elif row and current is not None:
             general, postal, votes = (int(row[k]) for k in (8, 9, 10))
-            sex = {"M": "MALE", "F": "FEMALE"}.get(row[3], row[3])
-            category = {"GEN": "GENERAL"}.get(row[5], row[5])
+            sex, category = code(row[3], SEX, "sex", path), code(
+                row[5], CATEGORY, "category", path
+            )
             rows.append(
                 {"Serial": int(row[1]), "Candidate": row[2].strip(),
-                 "Sex": SEX.get(sex), "Age": int(row[4]),
-                 "Candidate_Type": CATEGORY.get(category),
+                 "Sex": sex, "Age": int(row[4]),
+                 "Candidate_Type": category,
                  "Party_Source": row[6], "General": general, "Postal": postal,
                  "Votes": votes}
             )  # fmt: skip
@@ -448,7 +471,270 @@ def read_eci_detailed_pdf(path):
     return mark_nota(frame)
 
 
+# "Field7:" is printed over "CONSTITUENCY" on old reports' summary pages, so
+# the text layer reads "FCieOldN7:STITUENCY : 41 - ANINI (ST)".
+SUMMARY_SEAT = re.compile(r"STITUENCY\s*:\s*(\d+)\s*-\s*(.+?)\s*$", re.M)
+OLD_DETAILED_SEAT = re.compile(r"^\s*Constituency\s*:?\s*(\d+)\s*\.\s*(.+?)\s*$")
+OLD_DETAILED_ROW = re.compile(
+    r"^\s*(\d+)\s*\.\s*(.+?)\s+(M|F)\s+(?:(\d+)\s+(GEN|SC|ST|BL)\s+)?(\S+)"
+    r"(?:\s+(Uncontested))?\s*$"
+)
+
+
+def seat_name(text):
+    kind = re.search(r"\((SC|ST|BL)\)\s*$", text)
+    name = re.sub(r"\s*\((SC|ST|BL)\)\s*$", "", text).strip().upper()
+    return name, kind[1] if kind else "GEN"
+
+
+def read_eci_uncontested(path):
+    """Seats won unopposed, from an ECI statistical report of 1977 to 2008
+    (PDF with a text layer): Arunachal Pradesh 1999 and 2004, Sikkim 2004.
+
+    A seat is unopposed when its "Constituency Data - Summary" page counts one
+    contesting candidate. Its block in "Detailed Results" must then list
+    exactly one candidate, with no votes, whose name and party equal the
+    summary's winner. Electors are the summary's total. Votes is 0, TCPD's
+    coding for an unopposed winner (counted in data/release/unopposed_check.csv).
+    """
+    import pdfplumber
+
+    with pdfplumber.open(path) as pdf:
+        text = "\n".join(p.extract_text(layout=True) or "" for p in pdf.pages)
+    summaries = {}
+    marks = list(SUMMARY_SEAT.finditer(text))
+    for mark, end in zip(marks, marks[1:] + [None]):
+        block = text[mark.end() : end.start() if end else len(text)]
+        contested = re.search(r"CONTESTED\s+(\d+)\s+(\d+)\s+(\d+)", block)
+        if contested is None or int(contested[3]) != 1:
+            continue
+        electors = re.search(r"ELECTORS.*?TOTAL\s+(\d+)\s+(\d+)\s+(\d+)", block, re.S)
+        winner = re.search(r"Winner\s*:\s*(\S+)\s+(.+?)(?:\s{2,}|\s*$)", block, re.M)
+        if electors is None or winner is None:
+            raise SystemExit(f"{path}: seat {mark[1]} summary lacks electors or winner")
+        if int(electors[1]) + int(electors[2]) != int(electors[3]):
+            raise SystemExit(f"{path}: seat {mark[1]} electors do not add up")
+        summaries[int(mark[1])] = {
+            "Electors": int(electors[3]),
+            "Party": winner[1],
+            "Candidate": winner[2].strip(),
+            "Name": mark[2],
+        }
+    blocks, current = {}, None
+    for line in text.splitlines():
+        seat = OLD_DETAILED_SEAT.match(line)
+        if seat:
+            current = int(seat[1])
+            blocks[current] = {"Name": seat[2], "rows": []}
+            continue
+        row = OLD_DETAILED_ROW.match(line)
+        if row and current is not None:
+            blocks[current]["rows"].append(row)
+    out = []
+    for seat, summary in sorted(summaries.items()):
+        label = f"{path}: seat {seat}"
+        block = blocks.get(seat)
+        if block is None or len(block["rows"]) != 1:
+            raise SystemExit(f"{label}: Detailed Results does not list one candidate")
+        row = block["rows"][0]
+        if (row[2].strip(), row[6]) != (summary["Candidate"], summary["Party"]):
+            raise SystemExit(
+                f"{label}: Detailed Results {row[2].strip()} ({row[6]}), "
+                f"summary {summary['Candidate']} ({summary['Party']})"
+            )
+        if seat_name(block["Name"]) != seat_name(summary["Name"]):
+            raise SystemExit(f"{label}: {block['Name']} vs {summary['Name']}")
+        name, kind = seat_name(block["Name"])
+        out.append(
+            {"Constituency_No": seat, "Constituency_Name": name,
+             "Constituency_Type": kind, "Electors": summary["Electors"],
+             "Candidate": row[2].strip(), "Sex": code(row[3], SEX, "sex", path),
+             "Age": int(row[4]) if row[4] else None,
+             "Candidate_Type": code(row[5], CATEGORY, "category", path),
+             "Party_Source": row[6], "Votes": 0}
+        )  # fmt: skip
+    return pd.DataFrame(out).assign(State_Name=None)
+
+
+def html_rows(path):
+    """Each table row of an HTML page, as its cells' text."""
+    from html import unescape
+
+    text = Path(path).read_text(encoding="latin-1")
+    rows = []
+    for tr in re.findall(r"(?is)<tr.*?</tr>", text):
+        cells = re.findall(r"(?is)<td.*?</td>", tr)
+        cells = [" ".join(unescape(re.sub(r"<[^>]+>", " ", c)).split()) for c in cells]
+        if any(cells):
+            rows.append(cells)
+    return rows
+
+
+def read_eci_bye_page(path):
+    """One seat's result page from ECI's by-election listings of 1996 to 2007
+    (old.eci.gov.in/ByeElection/...): seat, electors, poll date, contesting
+    candidates and valid votes, then one row per candidate.
+
+    The candidates must be as many as the page's CONTESTED count and add up to
+    its VALID votes (and its Total row, where printed); general and service
+    electors must add up to the total.
+    """
+    rows = html_rows(path)
+    flat = [[c for c in r if c] for r in rows]
+    label = str(path)
+
+    def line(name, after=None):
+        start = 0
+        if after is not None:
+            start = next(i for i, r in enumerate(flat) if r and r[0].startswith(after))
+        for r in flat[start:]:
+            if len(r) > 1 and r[1] == name:
+                return [int(c) for c in r[2:]]
+        raise SystemExit(f"{label}: no {name} row")
+
+    seat = next(
+        re.search(r"Constituency\s*-\s*(\d+)\s*-?\s*(.+)$", c)
+        for r in flat
+        for c in r
+        if re.search(r"Constituency\s*-\s*\d+", c)
+    )
+    state = next(
+        re.search(r"Assembl?y\s+of\s+(.+?)(?:\s+Code\b.*)?$", c)[1]
+        for r in flat
+        for c in r
+        if re.search(r"Assembl?y\s+of\s+", c)
+    )
+    contested = line("CONTESTED")[-1]
+    general = line("GENERAL", after="II. ELECTORS")[-1]
+    service = line("SERVICE", after="II. ELECTORS")[-1]
+    electors = line("TOTAL", after="II. ELECTORS")[-1]
+    if general + service != electors:
+        raise SystemExit(f"{label}: electors {general} + {service} != {electors}")
+    valid = line("VALID")[-1]
+    head = next(i for i, r in enumerate(flat) if r[:2] == ["POLLING", "COUNTING"])
+    day, month, year = re.split(r"[./]", flat[head + 1][0])
+    year = int(year) + (1900 if len(year) == 2 else 0)
+    poll_date = f"{year:04d}-{int(month):02d}-{int(day):02d}"
+    start = next(i for i, r in enumerate(flat) if r[:2] == ["S.No.", "Candidate"])
+    candidates, total = [], None
+    for cells in rows[start + 1 :]:
+        cells = [c for c in cells]
+        filled = [c for c in cells if c]
+        if filled and filled[0] == "Total":
+            total = int(filled[1])
+            continue
+        if not filled or not filled[0].isdigit():
+            continue
+        serial, name, sex, party, votes = cells[:5]
+        candidates.append(
+            {"Serial": int(serial), "Candidate": name,
+             "Sex": code(sex, SEX, "sex", path),
+             "Party_Source": party, "Votes": int(votes)}
+        )  # fmt: skip
+    serials = [c["Serial"] for c in candidates]
+    if serials != list(range(1, contested + 1)):
+        raise SystemExit(f"{label}: rows {serials}, {contested} contested")
+    added = sum(c["Votes"] for c in candidates)
+    if added != valid or (total is not None and total != valid):
+        raise SystemExit(f"{label}: rows add up to {added}, valid {valid}, {total}")
+    name, kind = seat_name(re.sub(r"\((SC|ST)\)", r" (\1)", seat[2]))
+    frame = pd.DataFrame(candidates).drop(columns="Serial")
+    return frame.assign(
+        State_Name=tcpd_state(state.title()),
+        Constituency_No=int(seat[1]),
+        Constituency_Name=name,
+        Constituency_Type=kind,
+        Electors=electors,
+        Poll_Date=poll_date,
+    )
+
+
+def indian(number):
+    """A count as ECI prints it: 299206 -> "2,99,206"."""
+    digits = str(int(number))
+    if len(digits) <= 3:
+        return digits
+    head, tail = digits[:-3], digits[-3:]
+    groups = []
+    while len(head) > 2:
+        head, groups = head[:-2], [head[-2:]] + groups
+    return ",".join(([head] if head else []) + groups + [tail])
+
+
+APPENDIX_ROW = re.compile(
+    r"(\d+)\.\s+([^\d]+?)\s+\.?\s*([A-Z][A-Z()]+)\s+([\d,]+)(?:\s*\(E\))?\s*$"
+)
+
+
+def printed_rows(text, seat, name):
+    """(serial, name, party, votes) for each candidate in one seat's block of an
+    appendix page's text layer: from the line naming "1-Shillong" to the next
+    state's entry."""
+    lines = text.splitlines()
+    head = re.compile(rf"\b{seat}-{name}\b", re.I)
+    start = next(i for i, line in enumerate(lines) if head.search(line))
+    rows = []
+    for i, line in enumerate(lines[start:]):
+        if i and re.match(r"^\d+\.\s+[A-Z][a-z].*\.\.\s+\.\.", line):
+            break
+        found = APPENDIX_ROW.search(line)
+        if found:
+            name = " ".join(found[2].split())
+            rows.append((int(found[1]), name, found[3], int(found[4].replace(",", ""))))
+    return rows
+
+
+def read_eci_transcribed(pdf_path, table_path, printed):
+    """One seat's result transcribed by hand from a scanned ECI report (the
+    1983 annual report, appendix IX) into a CSV of serial, candidate, party and
+    votes.
+
+    The transcription must reproduce the report's own figures: serials run
+    1..n, the votes add up to the printed valid votes, valid and rejected votes
+    add up to the printed votes polled, and the first candidate (marked
+    elected) has the most votes. It must also equal, row by row and in order,
+    the serial, name, party and votes that the PDF page's text layer gives for the
+    seat (a read that shares nothing with the transcription), and the printed
+    totals must appear on that page.
+    """
+    import pdfplumber
+
+    rows = pd.read_csv(table_path)
+    label = f"{table_path}"
+    if rows["serial"].tolist() != list(range(1, len(rows) + 1)):
+        raise SystemExit(f"{label}: serials {rows['serial'].tolist()}")
+    if rows["votes"].sum() != printed["valid"]:
+        raise SystemExit(f"{label}: votes add up to {rows['votes'].sum()}")
+    if printed["valid"] + printed["rejected"] != printed["polled"]:
+        raise SystemExit(f"{label}: valid and rejected votes do not make the poll")
+    if rows["votes"].idxmax() != 0:
+        raise SystemExit(f"{label}: the elected candidate is not first")
+    with pdfplumber.open(pdf_path) as pdf:
+        text = pdf.pages[printed["pdf_page"] - 1].extract_text() or ""
+    page = printed_rows(text, printed["seat"], printed["name"])
+    ours = list(zip(rows["serial"], rows["candidate"], rows["party"], rows["votes"]))
+    if [tuple(map(str, r)) for r in page] != [tuple(map(str, r)) for r in ours]:
+        raise SystemExit(f"{label}: rows {ours}, PDF page {page}")
+    totals = [printed[k] for k in ("valid", "rejected", "polled")]
+    absent = [indian(n) for n in totals if indian(n) not in text]
+    if absent:
+        raise SystemExit(f"{label}: not on PDF page {printed['pdf_page']}: {absent}")
+    return pd.DataFrame(
+        {
+            "Constituency_No": printed["seat"],
+            "Constituency_Name": printed["name"],
+            "Constituency_Type": printed["type"],
+            "Electors": printed.get("electors"),
+            "Candidate": rows["candidate"],
+            "Party_Source": rows["party"],
+            "Votes": rows["votes"],
+        }
+    )
+
+
 READERS = {
+    "eci_uncontested": read_eci_uncontested,
+    "eci_bye_page": read_eci_bye_page,
     "eci_detailed_pdf": read_eci_detailed_pdf,
     "eci_form20_table": read_eci_form20_table,
     "eci_form20": read_eci_form20,

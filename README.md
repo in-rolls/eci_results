@@ -224,7 +224,141 @@ its candidates, electors, total valid votes and NOTA must equal the rows.
   count in 55 of the 59 seats; in seats 44, 49, 50 and 52 a row differs, by up
   to 155 votes.
 
-Before 2008 TCPD lacks more seats; they are not covered yet.
+## Seats TCPD lacks before 2008
+
+Before the 2008 delimitation, TCPD's general elections lack 70 seats: every
+seat number missing between 1 and the highest number TCPD has for that state
+and election, with two adjustments. Assam's 1972 assembly lacks seats 1-3 and
+22-30, the Mizo and Khasi-Garo hills seats that left Assam when Mizoram and
+Meghalaya were formed that year, so they are not missing polls. TCPD's 1980
+Lok Sabha rows for Assam stop at seat 2 of its 14, so seats 3-14 are added to
+the list. The build recomputes this set and stops if it differs from the list.
+[`data/tcpd_gaps.csv`](data/tcpd_gaps.csv) classifies each one, with the ECI
+documents that decide it (files under `data/raw/eci_reports/adjourned/`, whose
+`MANIFEST.csv` names the seats each file decides) and the evidence, with page
+numbers. The build checks that file: every seat it lists must be missing from
+TCPD's general election of that year, every source must be in `MANIFEST.csv`,
+and the seats marked added must be exactly the seats built.
+
+[`AE_missing_before_2008.csv.gz`](data/release/AE_missing_before_2008.csv.gz)
+(13 seats, 37 rows) and
+[`GE_missing_before_2008.csv.gz`](data/release/GE_missing_before_2008.csv.gz)
+(Shillong, 6 rows) have the 14 that ECI reports with every candidate. ECI's
+report decides the coding. A seat in the general election's own report is
+`Poll_No` 0 with that election's `Assembly_No`, `Year` and `month`; a seat ECI
+reports as a by-election is coded as the by-elections file codes one (the
+term's `Assembly_No`, the poll's year and month, `Poll_No` 1).
+
+| Seats | Outcome | Coded | Source |
+|---|---|---|---|
+| Arunachal Pradesh 1999: Anini (41); 2004: Mukto (3), Dirang (4), Sagalee (15); Sikkim 2004: Wak (12), Damthang (13), Melli (14), Kabi Tingda (25) | Won unopposed | Poll_No 0, one row, Votes 0 | ECI's report for that election: one contesting candidate, "Uncontested" |
+| Assam 1996: Dispur (52), Dergaon (97), Nazira (104), Margherita (124) | Polled 11 October 1996 | Poll_No 1, 1996, month 10 | ECI's by-election results, 1996 (not in ECI's 1996 report) |
+| Uttar Pradesh 1996: Shikarpur (385) | Polled 8 February 1997 | Poll_No 1, 1997, month 2 | ECI's by-election results, February 1997 (not in ECI's 1996 report) |
+| Lok Sabha 1980: Shillong (Meghalaya, 1) | Not filled in 1980 (every candidate withdrew); polled 17 February 1983 | Poll_No 1, 1983, month 2, 7th Lok Sabha | ECI's First Annual Report, 1983: chapter V and appendix IX |
+
+An unopposed winner is one row with `Votes` 0, `Valid_Votes` 0,
+`Turnout_Percentage` 0, `Deposit_Lost` "no" and `Margin` 0, TCPD's most common
+coding. The build counts it on TCPD's file and writes the counts to
+[`unopposed_check.csv`](data/release/unopposed_check.csv):
+
+<!-- unopposed:start -->
+Of the 268 rows in one-candidate contests in TCPD's assembly file, 233 have `Votes` 0 and 211 are coded exactly this way.
+<!-- unopposed:end -->
+
+(The 2024 and by-election files here leave those columns empty for unopposed
+seats instead.) Each by-election page is
+checked against itself: its candidates must be as many as its count of
+contesting candidates and add up to its valid votes, and its general and
+service electors to its total. For an unopposed seat, the seat summary must
+count one contesting candidate, and Detailed Results must list that one
+candidate as the summary's winner. Seat facts come from the seat's latest TCPD
+row on the same boundaries, and the build stops if ECI's name or reservation
+differs (ECI spells Dergaon "Dergoan"; TCPD types Sikkim's Bhutia-Lepcha seats
+ST until 1999 and BL from 2004, as ECI does in 2004). Four Dispur candidates'
+sex is blank on ECI's page and stays empty, though the page's own summary
+counts all five contestants as men; ECI prints a woman as `W`, read as F.
+"Mrityu8njoy Sarmah" is spelled as ECI prints it. Matching parties ignores the year,
+so a match to a party PPI first records after the poll is dropped: `LSP` in
+Shikarpur, 1997, is not the Lok Satta Party of 2006. A party's label in these
+rows is the one TCPD prints for it in that state at the nearest election (`HPD`
+for Meghalaya, 1983, where TCPD's 2014-2023 rows print `HSPDP`); the files
+after 2014 keep the 2014-2023 label. Sex and category codes go through one map
+in every reader: a blank cell stays empty, and any code not in the map stops
+the build.
+
+**Shillong.** ECI's annual report for 1983 is a scanned PDF with a text layer
+(onoe.gov.in times out from here; the copy is the Internet Archive's capture of
+6 December 2025, whose SHA-1 equals the archive's digest for seven of its eight
+captures since January 2024). Appendix IX's six rows are transcribed by hand
+into `eci_annual_report_1983/shillong_1983.csv`. The reader checks the
+transcription against the page: the votes add up to the printed 2,99,206 valid
+votes, valid and rejected votes (12,753) to the 3,11,959 polled, the first
+candidate (elected, 87,351) has the most votes, and each row's serial, party
+and votes equal, in order, those the text layer of PDF page 113 gives for the
+seat. The appendix prints the same 3,11,959 for electors as for votes polled,
+which would mean every elector voted; the figure is suspect, so `Electors` is
+empty.
+
+The other 56 are not added:
+
+- **Polled later, no candidate results (2).** Beas (Punjab 2007, 12): ECI's
+  report has its seat summary only (winner Manjinder Singh Kang, SAD, 53,014
+  votes) and prints the original polling date, 13 February; the poll was
+  deferred to 11 March 2007 after violence (The Tribune, UNI). Bajpur
+  (Uttarakhand 2007, 59): the Chief Electoral Officer's press note of
+  21 February 2007 reopens nominations for the Congress candidate only and
+  sets the poll for 25 March; ECI's report has the seat summary only, and the
+  CEO's AC-wise result marks it "Election is scheduled for 25-3-2007". No
+  Form 20 turned up for either.
+- **By-election completed in 1983, no candidate results (5).** Lok Sabha 1980,
+  Assam: Autonomous District (3), Dhubri (4), Gauhati (7), Kaliabor (11),
+  Jorhat (12). ECI's 1983 annual report counts 12 Assam seats vacant on
+  1 January 1983 and five by-elections completed with the assembly election of
+  February 1983 (chapter V), and appendix VIII names the seven still vacant at
+  the end of the year. These five are the 12 less those seven. The report
+  gives no seat-level result; it points to ECI's narrative report on the 1983
+  Assam election, which did not turn up online.
+- **In TCPD as a by-election (3).** Rajakhera (Rajasthan 1993) and Hastinapur
+  (Uttar Pradesh 1993), polled 1994, and Patna (Lok Sabha 1991), polled 1993,
+  are TCPD rows with `Poll_No` 1. ECI's by-election workbook for 1952 to 1995
+  lists all three; for the two assembly seats TCPD has only the workbook's
+  winner and runner-up.
+- **Not polled before the next general election (2).** Shampukur (West
+  Bengal 1971): "poll countermanded ... due to death of the candidate"; it is
+  in the March 1972 general election. Lungleh (Assam 1967): "no nomination
+  filed".
+- **Vacant at the end of 1983 (24).** Assam 1983, 17 assembly seats: ECI's
+  report has 109 of 126; 14 have no page and three (Bongaigaon, Dhekiajuli,
+  Sootea) a blank one, and the 1983 annual report's appendix X lists all 17 as
+  vacant on 31 December 1983, "Poll adjourned". Lok Sabha 1980, Assam:
+  Kokrajhar (5), Barpeta (6), Mangaldoi (8), Tezpur (9), Nowgong (10),
+  Dibrugarh (13) and Lakhimpur (14), the seven in appendix VIII, whose polls of
+  17 and 20 February 1983 were adjourned (Mangaldoi's countermanded on a
+  candidate's death). That is all ECI's documents here show: none says
+  whether a poll was held between 1984 and the general election of December
+  1985, in which all these seats polled.
+- **Unresolved (19).** ECI's reports note a countermand or the lack of a
+  nomination for Nathupur (Uttar Pradesh 1974, 207), Viramgam (Gujarat 1975,
+  63) and Chilka (Odisha 1974, 58), and leave out without a note six Manipur
+  1990 seats (1, 2, 4, 5, 20, 21), Kulu (Himachal Pradesh 1990, 56),
+  Manjhanpur (Uttar Pradesh 1993, 279), six Meerut-district seats (Uttar
+  Pradesh 1991: Agota, Kithore, Hastinapur, Meerut Cantonment, Meerut,
+  Kharkhauda) and, in the Lok Sabha, Purnea and Meerut (1991). ECI publishes
+  no result for a later poll in any of them. Its by-election workbook is
+  incomplete (it has no entries at all for 1973 to 1977, and lists Meerut's
+  later winner without a year or votes), so its silence does not show that a
+  seat was never polled.
+- **Seat number duplicated in ECI's report (1).** Delhi 1983, Krishna Nagar
+  (30). ECI's report prints two seat summaries numbered 31, Krishan Nagar
+  (68,518 valid votes) and Gandhi Nagar (26,208), and both give the winner as
+  Sukhan (INC), 32,470. Detailed Results has one list under seat 31, Gandhi
+  Nagar, with each candidate printed twice (Sukhan at 123.89% and 47.39%).
+  TCPD has no seat 30, and its seat 31 rows add up to 68,518. No second source
+  says which seat these candidates contested, so neither seat is changed.
+
+The seat numbers are TCPD's. The ECI reports and volumes are in
+`data/raw/eci_reports/adjourned/` with the rest, downloaded on 19 November
+2026 (the 1983 annual report on 1 December 2026).
 
 ## What each column holds
 
@@ -298,7 +432,16 @@ in [`data/source.json`](data/source.json).
   files for the five adjourned polls (above), ECI's Tamil Nadu 2016 and Odisha
   2019 Detailed Results that leave three of them out, and the Tamil Nadu Form
   7A lists, downloaded by Priyadarshi Amar on 18 and 19 November 2026;
-  `MANIFEST.csv` and `fetch_log.jsonl` as for the by-elections.
+  `MANIFEST.csv` and `fetch_log.jsonl` as for the by-elections. The same
+  folder has the files for the seats TCPD lacks before 2008 (above), downloaded
+  on 19 November 2026: ECI's statistical reports for each election concerned
+  (old.eci.gov.in, one PDF each, with a text layer), its Lok Sabha volumes for
+  1980, 1985, 1991 and 1992, its by-election results of 1996 and 1997 and its
+  workbook of by-elections from 1952 to 1995, and the Chief Electoral
+  Officer, Uttarakhand's 2007 press note, notification, candidate list and
+  AC-wise result. On 1 December 2026 it added ECI's First Annual Report, 1983
+  (a scan, from the Internet Archive) and a hand transcription of its
+  Shillong rows.
 - [`data/raw/wayback/`](data/raw/wayback/): ECI's results website as archived by
   the Internet Archive, fetched by
   [`fetch_wayback.py`](src/eci_results/fetch_wayback.py) and parsed by
