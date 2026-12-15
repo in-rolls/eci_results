@@ -233,7 +233,7 @@ and election, with two adjustments. Assam's 1972 assembly lacks seats 1-3 and
 Meghalaya were formed that year, so they are not missing polls. TCPD's 1980
 Lok Sabha rows for Assam stop at seat 2 of its 14, so seats 3-14 are added to
 the list. The build recomputes this set and stops if it differs from the list.
-[`data/tcpd_gaps.csv`](data/tcpd_gaps.csv) classifies each one, with the ECI
+[`data/tcpd_gaps.csv`](data/tcpd_gaps.csv) classifies each one, with the
 documents that decide it (files under `data/raw/eci_reports/adjourned/`, whose
 `MANIFEST.csv` names the seats each file decides) and the evidence, with page
 numbers. The build checks that file: every seat it lists must be missing from
@@ -301,15 +301,34 @@ empty.
 
 The other 56 are not added:
 
-- **Polled later, no candidate results (2).** Beas (Punjab 2007, 12): ECI's
+- **Polled later, no candidate results (5).** Beas (Punjab 2007, 12): ECI's
   report has its seat summary only (winner Manjinder Singh Kang, SAD, 53,014
   votes) and prints the original polling date, 13 February; the poll was
   deferred to 11 March 2007 after violence (The Tribune, UNI). Bajpur
-  (Uttarakhand 2007, 59): the Chief Electoral Officer's press note of
-  21 February 2007 reopens nominations for the Congress candidate only and
-  sets the poll for 25 March; ECI's report has the seat summary only, and the
-  CEO's AC-wise result marks it "Election is scheduled for 25-3-2007". No
-  Form 20 turned up for either.
+  (Uttarakhand 2007, 59): the Chief Electoral Officer's press note of 21
+  February 2007 reopens nominations for the Congress candidate only and sets
+  the poll for 25 March; ECI's report has the seat summary only, and the CEO's
+  AC-wise result marks it "Election is scheduled for 25-3-2007". No Form 20
+  turned up for either. For three more, ECI publishes no result for the later
+  poll (its by-election workbook names Meerut's winner only), and other
+  official records give the winner only. Chilka (Odisha 1974, 58), where no
+  nomination was filed: the Odisha Legislative Assembly's history says
+  Raghunath Ray (INC) won the by-election of 7 July 1974. Nathupur (Uttar
+  Pradesh 1974, 207), countermanded: the Vidhan Sabha's list of members of its
+  1974 assembly has Jagadish Mishra (INC) for 207-Natthupur, with no poll
+  date. Meerut (Lok Sabha 1991): the Lok Sabha's biographical sketch of Amar
+  Pal Singh (BJP) says he was elected in a by-election in 1994, and the
+  Journal of Parliamentary Information dates it 26 May 1994.
+- **Polled with the general election, no candidate results (7).** ECI's
+  reports leave these out without a note. Manipur 1990, seats 1, 2, 4, 5, 20
+  and 21: the Manipur Legislative Assembly's list of members gives each winner
+  and party, declared on 13 February 1990 with 21 other seats, the day after
+  the polling date ECI prints for the 54 seats it reports. Kulu (Himachal
+  Pradesh 1990, 56): ECI's party table less its 67 seat tables leaves exactly
+  one seat with eight candidates, won by the BJP with 20,511 votes to the
+  INC's 20,303; the Chief Electoral Officer's 2007 book also counts 68 seats
+  for 1990. So ECI counts Kulu in its 1990 totals; neither source gives its
+  polling date or names its candidates.
 - **By-election completed in 1983, no candidate results (5).** Lok Sabha 1980,
   Assam: Autonomous District (3), Dhubri (4), Gauhati (7), Kaliabor (11),
   Jorhat (12). ECI's 1983 annual report counts 12 Assam seats vacant on
@@ -337,17 +356,14 @@ The other 56 are not added:
   candidate's death). That is all ECI's documents here show: none says
   whether a poll was held between 1984 and the general election of December
   1985, in which all these seats polled.
-- **Unresolved (19).** ECI's reports note a countermand or the lack of a
-  nomination for Nathupur (Uttar Pradesh 1974, 207), Viramgam (Gujarat 1975,
-  63) and Chilka (Odisha 1974, 58), and leave out without a note six Manipur
-  1990 seats (1, 2, 4, 5, 20, 21), Kulu (Himachal Pradesh 1990, 56),
-  Manjhanpur (Uttar Pradesh 1993, 279), six Meerut-district seats (Uttar
-  Pradesh 1991: Agota, Kithore, Hastinapur, Meerut Cantonment, Meerut,
-  Kharkhauda) and, in the Lok Sabha, Purnea and Meerut (1991). ECI publishes
-  no result for a later poll in any of them. Its by-election workbook is
-  incomplete (it has no entries at all for 1973 to 1977, and lists Meerut's
-  later winner without a year or votes), so its silence does not show that a
-  seat was never polled.
+- **Unresolved (9).** ECI's reports note a countermand for Viramgam (Gujarat
+  1975, 63), and leave out without a note Manjhanpur (Uttar Pradesh 1993,
+  279), six Meerut-district seats (Uttar Pradesh 1991: Agota, Kithore,
+  Hastinapur, Meerut Cantonment, Meerut, Kharkhauda) and, in the Lok Sabha,
+  Purnea (1991). ECI publishes no result for a later poll in any of them. Its
+  by-election workbook is incomplete (it has no entries at all for 1973 to
+  1977, and lists Meerut's later Lok Sabha winner without a year or votes), so
+  its silence does not show that a seat was never polled.
 - **Seat number duplicated in ECI's report (1).** Delhi 1983, Krishna Nagar
   (30). ECI's report prints two seat summaries numbered 31, Krishan Nagar
   (68,518 valid votes) and Gandhi Nagar (26,208), and both give the winner as
@@ -358,7 +374,12 @@ The other 56 are not added:
 
 The seat numbers are TCPD's. The ECI reports and volumes are in
 `data/raw/eci_reports/adjourned/` with the rest, downloaded on 19 November
-2026 (the 1983 annual report on 1 December 2026).
+2026 (the 1983 annual report on 1 December 2026). The assembly and Lok Sabha
+records (under `manipur_assembly_1990/`, `odisha_assembly/`,
+`up_vidhan_sabha/`, `lok_sabha_members/` and Himachal's CEO book) were
+downloaded on 3 and 15 December 2026. The Manipur and Uttar Pradesh pages
+change on every visit (a visitor counter, session tokens), so their hashes pin
+only the copies held here.
 
 ## What each column holds
 
@@ -441,7 +462,14 @@ in [`data/source.json`](data/source.json).
   Officer, Uttarakhand's 2007 press note, notification, candidate list and
   AC-wise result. On 1 December 2026 it added ECI's First Annual Report, 1983
   (a scan, from the Internet Archive) and a hand transcription of its
-  Shillong rows.
+  Shillong rows. On 3 and 15 December 2026 it added records that give the
+  winner of seats ECI's reports leave out: the Manipur Legislative Assembly's
+  list of members, 1990-95; the Odisha Legislative Assembly's Brief History
+  (2020, from the Internet Archive); the Uttar Pradesh Vidhan Sabha's member
+  list for its 1974 assembly and one member profile; the Lok Sabha's
+  biographical sketch of Amar Pal Singh and the Journal of Parliamentary
+  Information, September 1994; and the Chief Electoral Officer, Himachal
+  Pradesh's statistical book of 2007.
 - [`data/raw/wayback/`](data/raw/wayback/): ECI's results website as archived by
   the Internet Archive, fetched by
   [`fetch_wayback.py`](src/eci_results/fetch_wayback.py) and parsed by

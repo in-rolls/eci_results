@@ -1,4 +1,6 @@
 import functools
+import re
+from collections import Counter
 from pathlib import Path
 
 import pandas as pd
@@ -372,3 +374,103 @@ def test_shillong_transcription_with_a_misspelt_name_fails(tmp_path):
     rows.to_csv(broken, index=False)
     with pytest.raises(SystemExit):
         read_eci_transcribed(ANNUAL / "First_Annual_Report_1983.pdf", broken, SHILLONG)
+
+
+@pytest.mark.skipif(not RAW.exists(), reason="raw reports not present")
+def test_every_adjourned_file_matches_its_manifest_hash():
+    import hashlib
+
+    manifest = pd.read_csv(RAW / "MANIFEST.csv")
+    wrong = [
+        p
+        for p, sha in zip(manifest["path"], manifest["sha256"])
+        if hashlib.sha256((RAW / p).read_bytes()).hexdigest() != sha
+    ]
+    assert wrong == []
+
+
+@pytest.mark.skipif(not RAW.exists(), reason="raw reports not present")
+def test_kulu_1990_is_the_gap_between_party_and_seat_tables():
+    # Kulu (seat 56) has no page in ECI's 1990 Himachal report. Its party
+    # table less its 67 seat tables leaves one seat: data/tcpd_gaps.csv.
+    import pdfplumber
+
+    with pdfplumber.open(RAW / "himachal_pradesh_1990/Statistical_Report.pdf") as pdf:
+        text = [p.extract_text() or "" for p in pdf.pages]
+    table = next(t for t in text if "PERFORMANCE OF POLITICAL PARTIES" in t)
+    party = {
+        m[1]: (int(m[2]), int(m[3]), int(m[4]))
+        for m in re.finditer(r"^\d+\. (\S+) (\d+) (\d+) \d+ (\d+) ", table, re.M)
+    }
+    seats, contested, won, votes = [], Counter(), Counter(), Counter()
+    # Only the first page of Detailed Results carries the heading.
+    start = next(i for i, t in enumerate(text) if "DETAILED RESULTS" in t)
+    for page in text[start:]:
+        for line in page.splitlines():
+            if m := re.match(r"Constituency : (\d+)\.", line):
+                seats.append(int(m[1]))
+            elif m := re.match(r"(\d+)\. .+ [MF] (\S+) (\d+) [\d.]+%$", line):
+                contested[m[2]] += 1
+                votes[m[2]] += int(m[3])
+                won[m[2]] += m[1] == "1"
+    assert sorted(seats) == [s for s in range(1, 69) if s != 56]
+    assert set(contested) <= set(party)
+    gap = {
+        p: (c - contested[p], w - won[p], v - votes[p])
+        for p, (c, w, v) in party.items()
+        if (c, w, v) != (contested[p], won[p], votes[p])
+    }
+    assert gap == {
+        "BJP": (1, 1, 20511), "INC": (1, 0, 20303), "CPM": (1, 0, 631),
+        "BSP": (1, 0, 298), "DDP": (1, 0, 298), "IND": (3, 0, 1071)}  # fmt: skip
+    gaps = pd.read_csv(GAPS, dtype={"seat": str})
+    kulu = gaps.loc[gaps["state"].eq("Himachal_Pradesh") & gaps["seat"].eq("56")]
+    assert kulu["outcome"].tolist() == [WITH_GENERAL]
+    for figure in ["454", "2,054,898", "446", "2,011,786", "20,511", "20,303"]:
+        assert figure in kulu["evidence"].iloc[0]
+
+
+WITH_GENERAL = "not added: polled with the general election, no candidate results"
+LATER = "not added: polled later, no candidate results"
+
+
+def test_seats_found_in_other_records_are_classed_by_them():
+    gaps = pd.read_csv(GAPS, dtype={"seat": str})
+    key = gaps["election"] + " " + gaps["state"] + " " + gaps["year"].astype(str)
+    classed = {
+        o: sorted(
+            key[gaps["outcome"].eq(o)] + " " + gaps["seat"][gaps["outcome"].eq(o)]
+        )
+        for o in (WITH_GENERAL, LATER)
+    }
+    assert classed[WITH_GENERAL] == sorted(
+        [f"assembly Manipur 1990 {s}" for s in (1, 2, 4, 5, 20, 21)]
+        + ["assembly Himachal_Pradesh 1990 56"]
+    )
+    assert classed[LATER] == sorted([
+        "assembly Punjab 2007 12", "assembly Uttarakhand 2007 59",
+        "assembly Odisha 1974 58", "assembly Uttar_Pradesh 1974 207",
+        "lok_sabha Uttar_Pradesh 1991 80"])  # fmt: skip
+
+
+@pytest.mark.skipif(not RAW.exists(), reason="raw reports not present")
+def test_manipur_1990_winners_equal_the_assembly_list():
+    # The Assembly's list of members, 5th Assembly: each missing seat's winner
+    # and party, declared 13/02/1990, as data/tcpd_gaps.csv's evidence says.
+    import html
+
+    page = (RAW / "manipur_assembly_1990/Former_Members_5th_Assembly.html").read_text(
+        encoding="utf-8", errors="ignore"
+    )
+    cells = re.sub(r"\s*\|[\s|]*", "|", html.unescape(re.sub(r"<[^>]+>", "|", page)))
+    row = r"\|(\d+)\|([^|]+)\|([^|]+)\|([^|]+)\|(\d\d/\d\d/\d{4})\|"
+    listed = {int(m[1]): m for m in re.finditer(row, cells)}
+    assert sorted(listed) == list(range(1, 61))
+    gaps = pd.read_csv(GAPS, dtype={"seat": str})
+    manipur = gaps[gaps["state"].eq("Manipur") & gaps["year"].eq(1990)]
+    assert sorted(manipur["seat"].astype(int)) == [1, 2, 4, 5, 20, 21]
+    for seat, evidence in zip(manipur["seat"].astype(int), manipur["evidence"]):
+        m = listed[seat]
+        party = m[4].replace(".", "").replace(" ", "")
+        assert f"{m[3]} ({party})" in evidence
+        assert m[5] == "13/02/1990" and "declared on 13/02/1990" in evidence
