@@ -30,7 +30,7 @@ from pathlib import Path
 import pandas as pd
 
 from eci_results.fetch import SOURCE, check, sha256
-from eci_results.sources import NOTA_NAMES, tcpd_state
+from eci_results.sources import NOTA_NAMES, code, tcpd_state
 
 RAW = Path("data/raw/eci_reports/byelections")
 RELEASE = Path("data/release")
@@ -116,10 +116,10 @@ def read_eci_index_card(path):
             {
                 "Serial": number(first),
                 "Candidate": re.sub(r"\s+", " ", str(row[column["name"]])).strip(),
-                "Sex": SEX.get(str(row[column["sex"]]).strip().upper()),
+                "Sex": code(row[column["sex"]], SEX, "sex", path),
                 "Age": number(row[column["age"]]),
-                "Candidate_Type": CATEGORY.get(
-                    str(row[column["category"]]).strip().upper()
+                "Candidate_Type": code(
+                    row[column["category"]], CATEGORY, "category", path
                 ),
                 "Category_Source": str(row[column["category"]]).strip(),
                 "Party_Source": re.sub(r"\s+", " ", str(row[column["party"]])).strip(),
