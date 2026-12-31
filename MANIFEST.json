@@ -215,7 +215,7 @@
     "data/release/AE_adjourned_2016_2023.csv.gz": {
       "rows": 94,
       "contests": 5,
-      "sha256": "adc02ab8a6d618d930f3d679b2bbfc73d435c0168365d058f0b5b166203c0d12",
+      "sha256": "e9ab18873e90e905288b9d810f011b1278f89100d3cfd4798de4fbc968af8034",
       "filled_share": {
         "State_Name": 1.0,
         "Assembly_No": 1.0,
@@ -266,15 +266,124 @@
         "Election_Type": 1.0
       }
     },
+    "data/release/GE_missing_before_2008.csv.gz": {
+      "rows": 6,
+      "contests": 1,
+      "sha256": "576e6c67d011b9fda206c0c903daec27cdeec8a311b28e6d3e6facdc7e8ce433",
+      "filled_share": {
+        "State_Name": 1.0,
+        "Assembly_No": 1.0,
+        "Constituency_No": 1.0,
+        "Year": 1.0,
+        "month": 1.0,
+        "Poll_No": 1.0,
+        "DelimID": 1.0,
+        "Position": 1.0,
+        "Candidate": 1.0,
+        "Sex": 0.0,
+        "Party": 1.0,
+        "Votes": 1.0,
+        "Candidate_Type": 0.0,
+        "Valid_Votes": 1.0,
+        "Electors": 0.0,
+        "Constituency_Name": 1.0,
+        "Constituency_Type": 1.0,
+        "Sub_Region": 0.0,
+        "N_Cand": 1.0,
+        "Turnout_Percentage": 0.0,
+        "Vote_Share_Percentage": 1.0,
+        "Deposit_Lost": 1.0,
+        "Margin": 1.0,
+        "Margin_Percentage": 1.0,
+        "ENOP": 0.0,
+        "pid": 0.0,
+        "Party_Type_TCPD": 0.0,
+        "Party_ID": 1.0,
+        "last_poll": 0.0,
+        "Contested": 0.0,
+        "Last_Party": 0.0,
+        "Last_Party_ID": 0.0,
+        "Last_Constituency_Name": 0.0,
+        "Same_Constituency": 0.0,
+        "Same_Party": 0.0,
+        "No_Terms": 0.0,
+        "Turncoat": 0.0,
+        "Incumbent": 0.0,
+        "Recontest": 0.0,
+        "MyNeta_education": 0.0,
+        "TCPD_Prof_Main": 0.0,
+        "TCPD_Prof_Main_Desc": 0.0,
+        "TCPD_Prof_Second": 0.0,
+        "TCPD_Prof_Second_Desc": 0.0,
+        "Election_Type": 1.0
+      }
+    },
+    "data/release/AE_missing_before_2008.csv.gz": {
+      "rows": 37,
+      "contests": 13,
+      "sha256": "c89d8af0b9267ff0e766347b2cc21237fc3fb122d6084ab256cb5f1f19fb2dde",
+      "filled_share": {
+        "State_Name": 1.0,
+        "Assembly_No": 1.0,
+        "Constituency_No": 1.0,
+        "Year": 1.0,
+        "month": 1.0,
+        "DelimID": 1.0,
+        "Poll_No": 1.0,
+        "Position": 1.0,
+        "Candidate": 1.0,
+        "Sex": 0.8919,
+        "Party": 1.0,
+        "Votes": 1.0,
+        "Age": 0.1892,
+        "Candidate_Type": 0.1892,
+        "Valid_Votes": 1.0,
+        "Electors": 1.0,
+        "Constituency_Name": 1.0,
+        "Constituency_Type": 1.0,
+        "District_Name": 0.0,
+        "Sub_Region": 0.0,
+        "N_Cand": 1.0,
+        "Turnout_Percentage": 1.0,
+        "Vote_Share_Percentage": 0.7838,
+        "Deposit_Lost": 1.0,
+        "Margin": 1.0,
+        "Margin_Percentage": 0.7838,
+        "ENOP": 0.0,
+        "pid": 0.0,
+        "Party_Type_TCPD": 0.0,
+        "Party_ID": 0.973,
+        "last_poll": 0.0,
+        "Contested": 0.0,
+        "Last_Party": 0.0,
+        "Last_Party_ID": 0.0,
+        "Last_Constituency_Name": 0.0,
+        "Same_Constituency": 0.0,
+        "Same_Party": 0.0,
+        "No_Terms": 0.0,
+        "Turncoat": 0.0,
+        "Incumbent": 0.0,
+        "Recontest": 0.0,
+        "MyNeta_education": 0.0,
+        "TCPD_Prof_Main": 0.0,
+        "TCPD_Prof_Main_Desc": 0.0,
+        "TCPD_Prof_Second": 0.0,
+        "TCPD_Prof_Second_Desc": 0.0,
+        "Election_Type": 1.0
+      }
+    },
     "data/release/byelection_cards.csv": {
       "rows": 170,
       "sha256": "65d18c5b5050230f47505ada73729fc4e9ec9e52726ce82107df2d4e01212b2c"
     },
     "data/release/party_matches.csv": {
-      "sha256": "9ee4d2f7a9aa352a81ebbec2c9c31205d9d9bc9187c5880ae88fcccf4de08265"
+      "sha256": "2b2e32f31bc3a2c57adbbb8a1c8f06efbb00915274ebe2c0b17fd9962b0b562a"
     },
     "data/release/parties_not_in_ppi.csv": {
-      "sha256": "f4f83a548a8053bf4df7aea5e69d9463d948058a2cfa44ef956fbdf4b6bb7600"
+      "sha256": "da7dd24ed0886d0b918210ccc5654171b9276750703194622748e2531fd92de4"
+    },
+    "data/release/unopposed_check.csv": {
+      "sha256": "e0fd1025cacde820217ac742fa4c7464b51107b1eb6514c150f0b918ded62d86"
     }
   }
 }
