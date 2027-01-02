@@ -336,42 +336,39 @@ If TCPD resumes publishing, these files are meant to fold into theirs.
 a study of namesake candidates in Indian elections, uses them to extend its
 analysis past 2023.
 [in-rolls/eci_candidate_photos](https://github.com/in-rolls/eci_candidate_photos)
-has photographs from ECI's results website for all 8,359 candidates in the
-2024 Lok Sabha file and for 27,763 of the 31,429 assembly candidates from
-November 2023 to May 2026. Most gaps are in November 2023 seats the Internet
-Archive never saved.
+has photographs from ECI's results website for every candidate in the 2024
+Lok Sabha file and every assembly candidate from November 2023 to May 2026.
 
-The six columns below identify a candidate within one results file. In the
-photo table, 396 combinations occur in both Lok Sabha and assembly contests
-in June 2024. Keep the downloaded photos and select the election before
-merging. Names alone will not do. In 15 Lok Sabha seats, 16 pairs of
-candidates share a name.
+The six columns below identify a candidate within one results file. In June
+2024 some combinations occur in both Lok Sabha and assembly contests, so
+select the election before merging. Names alone will not do. In 15 Lok Sabha
+seats, 16 pairs of candidates share a name.
 
 ```python
 import pandas as pd
 
 url = "https://raw.githubusercontent.com/in-rolls/eci_results/main/data/release/"
 base = "https://raw.githubusercontent.com/in-rolls/eci_candidate_photos/main/data/"
-photos = pd.read_csv(base + "eci_results_join.csv", low_memory=False)
-manifest = pd.read_csv(base + "manifest.csv")
+photos = pd.read_csv(base + "candidates.csv", low_memory=False)
 key = ["State_Name", "Year", "month", "Poll_No", "Constituency_No", "Position"]
-downloaded = manifest.loc[manifest.status == "ok", "path"]
-photos = photos[photos.photo_path.isin(downloaded)].dropna(subset=key)
+photos = photos.dropna(subset=key)
 national = photos.election == "2024_lok_sabha"
+
 
 def attach(results, selected):
     return results.merge(
         selected[key + ["photo_path"]], on=key, how="left", validate="one_to_one"
     )
 
+
 ls = attach(pd.read_csv(url + "GE_2024.csv.gz", low_memory=False), photos[national])
 ae = attach(pd.read_csv(url + "AE_2023_2026.csv.gz", low_memory=False), photos[~national])
 ```
 
 Both tables keep their original row counts. Paths are relative to the photo
-repository. NOTA rows and the 12 Karanpur candidates have no photo.
-The photo repository dates Karanpur by polling day in January 2024. This
-file groups it with the December 2023 election.
+repository. NOTA rows have no photo. The 12 Karanpur candidates have photos but do
+not match here: the photo table dates that postponed poll January 2024, and
+this file groups it with December 2023.
 
 ## Rebuild
 
